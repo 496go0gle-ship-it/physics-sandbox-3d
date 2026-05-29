@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>3D Physics Sandbox</title>
+    <meta name="description" content="Three.jsとcannon-esを使った3D物理・電磁場シミュレーション。" />
+    <link rel="stylesheet" href="./style.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+  </head>
+  <body>
+    <div id="canvas-container"></div>
+
+    <!-- Bottom Transport Bar -->
+    <div class="bottom-transport">
+      <div class="transport-controls">
+        <button id="tp-reset" class="transport-btn" title="リセット (⏮)">⏮</button>
+        <button id="tp-play" class="transport-btn primary" title="再生/一時停止 (▶/⏸)">▶</button>
+        <button id="tp-step" class="transport-btn" title="コマ送り (⏭)">⏭</button>
+      </div>
+      <div class="transport-rate">
+        <button data-rate="0.25">x0.25</button>
+        <button data-rate="0.5">x0.5</button>
+        <button data-rate="1.0" class="active">x1</button>
+        <button data-rate="2.0">x2</button>
+      </div>
+      <div class="transport-time" id="tp-time">0.00s</div>
+    </div>
+    <button id="panel-toggle-btn" title="パネル表示/非表示 (Hキー)">☰</button>
+
+    <!-- Record controls -->
+    <div id="record-controls">
+      <button id="record-btn"><span class="rec-dot"></span>REC</button>
+      <span id="record-timer" style="display:none;">00:00</span>
+    </div>
+
+    <!-- UI Panel -->
+    <div id="ui-panel">
+      <h2>物理空間 制御パネル</h2>
+
+      <!-- 1. Environment -->
+      <div class="panel-section">
+        <h3>1. 環境設定</h3>
+        <div class="control-group">
+          <label>カメラ視点</label>
+          <div style="display: flex; gap: 8px;">
+            <button id="cam-side" class="secondary micro">横</button>
+            <button id="cam-top" class="secondary micro">上</button>
+            <button id="cam-back" class="secondary micro">後</button>
+          </div>
+        </div>
+        <div class="control-group">
+          <label>空間上の重力(Y軸): <span id="gravity-val">-9.8</span></label>
+          <input type="range" id="gravity" min="-30" max="30" value="-9.8" step="0.1">
+        </div>
+      </div>
+
+      <!-- 2. Sound -->
+      <div class="panel-section section-sound">
+        <h3>2. サウンド設定</h3>
+        <div class="toggle-row">
+          <label>衝突音 ON/OFF</label>
+          <label class="toggle-switch">
+            <input type="checkbox" id="sound-toggle" checked>
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+        <div class="control-group">
+          <label>マスター音量: <span id="volume-val">50%</span></label>
+          <input type="range" id="volume" min="0" max="100" value="50" step="1">
+        </div>
+      </div>
+
+      <!-- 3. Object Spawn -->
+      <div class="panel-section section-spawn">
+        <h3>3. オブジェクト生成</h3>
+        <div class="control-group">
+          <label>形状</label>
+          <select id="spawn-shape" class="dropdown">
+            <option value="sphere">球体 (Sphere)</option>
+            <option value="box">立方体 (Box)</option>
+            <option value="cylinder">円柱 (Cylinder)</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <label>位置 (X, Y, Z)</label>
+          <div class="xyz-inputs">
+            <input type="number" id="spawn-x" value="0" step="1">
+            <input type="number" id="spawn-y" value="10" step="1">
+            <input type="number" id="spawn-z" value="0" step="1">
+          </div>
+        </div>
+        <div class="control-group">
+          <div class="color-picker-row"><label>色</label><input type="color" id="spawn-color" value="#3b82f6"></div>
+          <div class="random-color-row">
+            <input type="checkbox" id="spawn-color-random" checked>
+            <label for="spawn-color-random">ランダムカラー</label>
+          </div>
+        </div>
+        <div class="control-group">
+          <label>質量 (kg): <span id="spawn-mass-val">2.0</span></label>
+          <input type="range" id="spawn-mass" min="0.1" max="50" value="2" step="0.1">
+        </div>
+        <div class="control-group">
+          <label>反発係数: <span id="spawn-restitution-val">0.5</span></label>
+          <input type="range" id="spawn-restitution" min="0" max="1" value="0.5" step="0.01">
+        </div>
+        <div class="control-group">
+          <label>摩擦係数: <span id="spawn-friction-val">0.4</span></label>
+          <input type="range" id="spawn-friction" min="0" max="1" value="0.4" step="0.01">
+        </div>
+        <div class="control-group">
+          <label>電荷 (q): <span id="spawn-charge-val">0</span></label>
+          <input type="range" id="spawn-charge" min="-10" max="10" value="0" step="0.5">
+        </div>
+        <div class="toggle-row">
+          <label>磁石化</label>
+          <label class="toggle-switch">
+            <input type="checkbox" id="spawn-magnetic">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+        <div class="control-group" id="spawn-magnetic-strength-group" style="display:none;">
+          <label>磁気モーメント: <span id="spawn-magnet-val">5.0</span></label>
+          <input type="range" id="spawn-magnet" min="-10" max="10" value="5" step="0.5">
+        </div>
+        <button id="spawn-btn">指定座標に生成 (Spawn)</button>
+      </div>
+
+      <!-- 4. Block Cluster -->
+      <div class="panel-section section-cluster">
+        <h3>4. ブロック塊生成</h3>
+        <div class="control-group">
+          <label>サイズ (W × H × D)</label>
+          <div class="cluster-size-inputs">
+            <input type="number" id="cluster-w" value="3" min="1" max="8" step="1">
+            <span class="separator">×</span>
+            <input type="number" id="cluster-h" value="3" min="1" max="8" step="1">
+            <span class="separator">×</span>
+            <input type="number" id="cluster-d" value="3" min="1" max="8" step="1">
+          </div>
+          <p class="info-text">※ 各軸最大8（合計512個まで）</p>
+        </div>
+        <div class="control-group">
+          <label>設置座標 (X, Y, Z)</label>
+          <div class="xyz-inputs">
+            <input type="number" id="cluster-x" value="0" step="1">
+            <input type="number" id="cluster-y" value="0" step="1">
+            <input type="number" id="cluster-z" value="0" step="1">
+          </div>
+        </div>
+        <button id="cluster-btn" class="accent-amber">ブロック塊を設置</button>
+      </div>
+
+      <!-- 5. Selected Object -->
+      <div class="panel-section" id="selection-panel" style="display: none;">
+        <h3 style="color: #60a5fa;">5. 選択中の物体を操作</h3>
+        <p class="info-text" style="margin-top:-8px; margin-bottom:12px;">物体をクリックして選択。</p>
+
+        <div class="control-group">
+          <div class="color-picker-row"><label>色を変更</label><input type="color" id="selected-color" value="#3b82f6"></div>
+        </div>
+        <div class="control-group">
+          <label>質量 (kg): <span id="selected-mass-val">2.0</span></label>
+          <input type="range" id="selected-mass" min="0.1" max="50" value="2" step="0.1">
+        </div>
+        <div class="control-group">
+          <label>反発係数: <span id="selected-restitution-val">0.5</span></label>
+          <input type="range" id="selected-restitution" min="0" max="1" value="0.5" step="0.01">
+        </div>
+
+        <!-- Charge & Magnetic for selected -->
+        <div class="control-group">
+          <label>電荷 (q): <span id="selected-charge-val">0</span></label>
+          <input type="range" id="selected-charge" min="-10" max="10" value="0" step="0.5">
+        </div>
+        <div class="control-group">
+          <label>磁気モーメント: <span id="selected-magnet-val">0</span></label>
+          <input type="range" id="selected-magnet" min="-10" max="10" value="0" step="0.5">
+        </div>
+
+        <!-- Suspend -->
+        <div style="display:flex; gap:8px; margin-bottom:12px;">
+          <button id="suspend-btn" class="accent-green" style="font-size:0.8rem;">吊るす</button>
+          <button id="release-btn" class="secondary" style="font-size:0.8rem;">解放</button>
+        </div>
+
+        <!-- Force mode -->
+        <div class="mode-pills">
+          <button id="mode-impulse" class="active">インパルス</button>
+          <button id="mode-continuous">継続力</button>
+        </div>
+
+        <!-- Force direction presets -->
+        <div class="control-group">
+          <label>力の方向プリセット</label>
+          <div class="force-presets">
+            <button class="secondary micro" data-fx="0" data-fy="1" data-fz="0">↑ 上</button>
+            <button class="secondary micro" data-fx="0" data-fy="-1" data-fz="0">↓ 下</button>
+            <button class="secondary micro" data-fx="1" data-fy="0" data-fz="0">→ 右</button>
+            <button class="secondary micro" data-fx="-1" data-fy="0" data-fz="0">← 左</button>
+            <button class="secondary micro" data-fx="0" data-fy="0" data-fz="1">↗ 前</button>
+            <button class="secondary micro" data-fx="0" data-fy="0" data-fz="-1">↙ 後</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label>力の強さ: <span id="force-strength-val">20</span></label>
+          <input type="range" id="force-strength" min="1" max="100" value="20" step="1">
+        </div>
+
+        <div class="control-group">
+          <label>力 (X, Y, Z)</label>
+          <div class="xyz-inputs">
+            <input type="number" id="force-x" value="20" step="5">
+            <input type="number" id="force-y" value="15" step="5">
+            <input type="number" id="force-z" value="0" step="5">
+          </div>
+        </div>
+        <button id="apply-force-btn" style="background-color: #ef4444;">力を適用</button>
+        <button id="stop-force-btn" class="secondary" style="display:none; margin-top:8px; font-size:0.8rem;">継続力を停止</button>
+      </div>
+
+      <!-- 6. EM Field Settings -->
+      <div class="panel-section section-em">
+        <h3>6. 電磁場設定</h3>
+        <div class="toggle-row">
+          <label>場の可視化</label>
+          <label class="toggle-switch">
+            <input type="checkbox" id="field-toggle">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+        <p class="info-text">電荷・磁石を持つ物体の周囲に力場を矢印で表示します。</p>
+      </div>
+
+      <!-- 7. Timeline Events -->
+      <div class="panel-section section-timeline">
+        <h3>7. タイムラインイベント</h3>
+        <div class="timeline-list" id="timeline-list">
+          <!-- JS will populate this -->
+        </div>
+        <button id="tl-add-btn" class="accent-amber" style="margin-bottom: 8px;">+ イベント追加</button>
+        <button id="tl-clear-btn" class="secondary micro">全イベントクリア</button>
+      </div>
+
+      <!-- 8. Scenarios -->
+      <div class="panel-section section-scenarios">
+        <h3>8. シナリオ管理</h3>
+        <div class="scenario-list" id="scenario-list">
+          <!-- JS will populate this -->
+        </div>
+        <div style="display:flex; gap:8px;">
+          <input type="text" id="scenario-name" placeholder="シナリオ名" style="flex:1; padding:8px; border-radius:4px; border:1px solid var(--border-color); background:rgba(255,255,255,0.05); color:white;">
+          <button id="sc-save-btn" class="accent-cyan" style="width:auto; padding:8px 16px;">保存</button>
+        </div>
+      </div>
+
+      <button id="reset-btn" class="secondary">空間を完全リセット (Clear All)</button>
+    </div>
+
+    <!-- Event Add Modal -->
+    <div class="modal-overlay" id="event-modal">
+      <div class="modal-content">
+        <h3>イベントを追加</h3>
+        
+        <div class="control-group">
+          <label>発火時刻 (秒)</label>
+          <input type="number" id="evt-time" value="1.0" step="0.1" style="width:100%; padding:8px;">
+        </div>
+
+        <div class="control-group">
+          <label>イベントタイプ</label>
+          <select id="evt-type" class="dropdown">
+            <option value="spawn">オブジェクト生成</option>
+            <option value="set_mass">質量変更</option>
+            <option value="set_charge">電荷変更</option>
+            <option value="set_magnetic">磁石化</option>
+            <option value="apply_force">力を適用</option>
+            <option value="set_gravity">重力変更</option>
+          </select>
+        </div>
+
+        <div id="evt-params-container">
+          <!-- Dynamic params will be shown here by JS based on selected type -->
+        </div>
+
+        <div class="modal-footer">
+          <button id="evt-cancel" class="secondary">キャンセル</button>
+          <button id="evt-save" class="primary">追加</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
